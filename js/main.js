@@ -15,6 +15,16 @@
 	var video							= null;
 	var multiplayer						= false;
 
+	// The archives that the page downloads: the length in bytes and the SHA-256 of each. A download, or a copy that the service worker kept, that is not that file is thrown away.
+	var ARCHIVES = {
+		'hc.zip': [29344395, '377bd3ff16fdb86007bee9c26b5fb4542886f95098dcc1c212f9cafb45056119'],
+		'uplink.zip': [30578171, '3ac735117a99b9a17d3d3a133b86a9f7b48b5ca82ff96ad6f7f764fa327d1088'],
+		'dayone.zip': [78804629, '777f69160dc1de413e5c95f6dfe25b49592062fdb55fbad7e6c2c07bc047d67d'],
+		'hl1.zip': [98961457, 'cb2b97985f602609c66d504207f87d59545c7d2a849efb8a459be6af0190c19b'],
+		'hl1maps.zip': [72994264, '1271685be49a5a13f9089704dce6617942e8a40827f5192c82a3e020ba57b450'],
+		'hldm.zip': [64654514, '21d425d81aeedef6e0689a78d6abea481142a1325359d559331cf293e719dda2']
+	};
+
 	// noinspection JSFileReferences,JSUnresolvedFunction
 	requirejs.config({
 		waitSeconds: 300,
@@ -147,13 +157,40 @@
 				script.src = name + '.js';
 			}
 
-			function fetchZIP(zip, cb) {
+			// what is wrong with the bytes of an archive: '' when nothing is. A browser gives no hash to a page at an address that is not secure: the length then has to do
+			function checkZIP(zip, buffer) {
+				var known = ARCHIVES[zip];
+				if (!known) return Promise.resolve('');
+				if (buffer.byteLength !== known[0]) return Promise.resolve('is ' + buffer.byteLength + ' bytes, expected ' + known[0]);
+				if (!window.crypto || !window.crypto.subtle) return Promise.resolve('');
+
+				return window.crypto.subtle.digest('SHA-256', buffer).then(function(digest) {
+					var hash = Array.prototype.map.call(new Uint8Array(digest), function(b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+					return hash === known[1] ? '' : 'is not the file the page expects (its SHA-256 differs)';
+				});
+			}
+
+			// sw.js keeps every archive it has seen, under its name, and answers with that copy for ever
+			function forgetZIP(zip) {
+				if (!window.caches) return Promise.resolve();
+				return window.caches.open('data').then(function(cache) { return cache.delete(zip); }).then(null, function() {});
+			}
+
+			function keepZIP(zip, buffer) {
+				if (!window.caches) return;
+				window.caches.open('data').then(function(cache) {
+					return cache.put(zip, new Response(buffer, {headers: {'Content-Type': 'application/zip'}}));
+				}).then(null, function() {});
+			}
+
+			// again: the second and last try, at an address that neither sw.js (it answers the ones that end in zip) nor anything on the way has an old copy of
+			function fetchZIP(zip, cb, again) {
 				$progress.css({
 					visibility: 'visible'
 				});
 
 				var xhr = new XMLHttpRequest();
-				xhr.open('GET', path + zip, true);
+				xhr.open('GET', path + zip + (again && ARCHIVES[zip] ? '?v=' + ARCHIVES[zip][1].slice(0, 12) : ''), true);
 				xhr.responseType = 'arraybuffer';
 				xhr.onprogress = function (event) {
 					// noinspection JSUnusedLocalSymbols
@@ -167,9 +204,16 @@
 							visibility: 'hidden'
 						});
 
-						if (typeof cb === 'function') {
-							cb(xhr.response);
-						}
+						checkZIP(zip, xhr.response).then(function(problem) {
+							if (!problem) {
+								if (again) keepZIP(zip, xhr.response);
+								if (typeof cb === 'function') cb(xhr.response);
+							} else if (!again) {
+								forgetZIP(zip).then(function() { fetchZIP(zip, cb, true); });
+							} else {
+								alert('Download failed: ' + zip + ' ' + problem + '. Reload the page to try again.');
+							}
+						});
 					} else {
 						throw new Error(xhr.statusText + " : " + xhr.responseURL);
 					}
