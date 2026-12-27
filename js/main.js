@@ -17,7 +17,7 @@
 
 	// The archives that the page downloads: the length in bytes and the SHA-256 of each. A download, or a copy that the service worker kept, that is not that file is thrown away.
 	var ARCHIVES = {
-		'hc.zip': [29344395, '377bd3ff16fdb86007bee9c26b5fb4542886f95098dcc1c212f9cafb45056119'],
+		'hc.zip': [29384945, '1be944e869aac1b3c1226efd3a1a068d997b6da30a7c81fdb44496155d0c566a'],
 		'uplink.zip': [30578171, '3ac735117a99b9a17d3d3a133b86a9f7b48b5ca82ff96ad6f7f764fa327d1088'],
 		'dayone.zip': [78804629, '777f69160dc1de413e5c95f6dfe25b49592062fdb55fbad7e6c2c07bc047d67d'],
 		'hl1.zip': [98961457, 'cb2b97985f602609c66d504207f87d59545c7d2a849efb8a459be6af0190c19b'],
